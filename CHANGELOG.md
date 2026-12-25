@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
+### Added
+
+- `compact_every` and `checkpoint_every`: a write compacts small files and writes a log checkpoint each time
+  the table's version passes a multiple of them. Off by default. A failure is a warning, because the write
+  itself is already committed. A checkpoint lets the next commit delete log entries past the table's log
+  retention (30 days by default), which ends `version:` reads that far back.
+
 ## [0.6.1] - 2026-12-25
 
 ### Fixed

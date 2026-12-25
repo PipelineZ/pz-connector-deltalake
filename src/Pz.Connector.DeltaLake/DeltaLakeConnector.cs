@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Pz.Connectors.Abstractions;
 
 
@@ -9,7 +11,7 @@ namespace Pz.Connector.DeltaLake;
 /// <see cref="ConnectorCapabilities"/> value per connector, not one per direction.
 /// <para>Telemetry: only writes report remote stats (see <see cref="DeltaTelemetry"/>). Reads are a
 /// native <c>delta_scan</c> executed inside pz's own DuckDB, so a read node reports nothing.</para></summary>
-public sealed class DeltaLakeConnector : ISourceConnector, ISinkConnector, INativeOnlySource
+public sealed class DeltaLakeConnector(ILoggerFactory? loggerFactory = null) : ISourceConnector, ISinkConnector, INativeOnlySource
 {
     public ConnectorInfo Info => new("deltalake", "0.1.0", ProtocolVersion.Major);
 
@@ -47,5 +49,5 @@ public sealed class DeltaLakeConnector : ISourceConnector, ISinkConnector, INati
         new(new DeltaLakeSource(config));
 
     ValueTask<ISink> ISinkConnector.OpenAsync(ConnectorConfig config, CancellationToken ct) =>
-        new(new DeltaLakeSink(config));
+        new(new DeltaLakeSink(config, (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<DeltaLakeSink>()));
 }

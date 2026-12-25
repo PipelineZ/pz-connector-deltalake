@@ -36,6 +36,8 @@ ignored setting. Every problem with a write is reported at once.
 | `partition_by` | a column name, or a list of them | `[]` (unpartitioned) | Honoured only when the table is CREATED; a run against an already-partitioned table need not repeat it, and one that declares a different set than the table has is refused with PZDL0301. Parsed by the ABI's `PartitionColumns`, so it means here exactly what it means to pz: `partition_by: dt` and `partition_by: [dt]` are the same declaration, names are trimmed, and an empty list, a repeated column or an entry that is not a column name is PZDL0108. |
 | `merge_predicate` | string | none | `merge` only. Narrows the merge's target scan. Read the section below before using it: a row it excludes is DUPLICATED, not skipped. |
 | `target_file_bytes` | integer > 0 | `134217728` (128 MiB) | `append` only: the buffered size at which an append flushes a generation, so memory tracks a file rather than the whole write. `replace` and `merge` are defined over their entire input and buffer all of it whatever this says. A value of zero or less is PZDL0108. |
+| `compact_every` | integer > 0 | none | Rewrite small files into larger ones each time the table's version passes a multiple of this. See [Keeping the table fast](#keeping-the-table-fast). |
+| `checkpoint_every` | integer > 0 | none | Write a log checkpoint each time the table's version passes a multiple of this. Same section. |
 
 `max_rows_per_group` is deliberately **not** an option. Measured against DeltaLake.Net 0.33.0:
 writing 100,000 rows produces a single Parquet row group of 100,000 rows whether the underlying
@@ -44,6 +46,42 @@ value does reach Rust — 0 aborts the write with `assertion failed: step != 0` 
 effect on the output. Accepting it would make it a validated no-op that reads like a working
 setting; leaving it out makes it an honest "unknown write option" instead. It comes back the day it
 demonstrably shapes a row group.
+
+## Keeping the table fast
+
+A table written often collects small files, and a reader replays its log from the start. Two options have
+the write tidy up after itself:
+
+```yaml
+lake:
+  connector: deltalake
+  root: /srv/lake
+  entities:
+    orders:
+      write:
+        strategy: append
+        compact_every: 50
+        checkpoint_every: 10
+```
+
+Both count table versions, which is roughly the number of writes; one append larger than
+`target_file_bytes` makes several. The write that passes a multiple does the work, after its own commit
+and before it reports success, so that one takes longer.
+
+- **`compact_every`** merges files below 100 MB, within each partition, and commits the result as one more
+  version. When there is nothing to merge it commits nothing.
+- **`checkpoint_every`** writes the state of the log to one Parquet file. It adds no version. Delta's own
+  tools use 10. **It limits time travel**: once a checkpoint exists, the next commit deletes the log
+  entries before it that are older than the table's log retention, and `version:` can no longer read those
+  versions. The retention is the table property `delta.logRetentionDuration`, 30 days unless set.
+
+**Neither frees disk space.** The files a compaction replaces stay where they are, because older versions
+still read them. Removing them is `VACUUM`, which ends time travel past its retention for everyone who
+reads the table; this connector does not offer it.
+
+**A failure in either is a warning in pz's log, and the write still succeeds.** The rows are committed by
+then, and failing would make pz write an append again. A compaction that loses a race against another writer is
+the ordinary case; the next multiple tries again.
 
 ## `merge`
 

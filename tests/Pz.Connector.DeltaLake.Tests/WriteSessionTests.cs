@@ -267,10 +267,14 @@ public class WriteSessionTests
                 ["partition_by"] = new List<object?> { "dt" },
                 ["merge_predicate"] = "dt >= '2026-01-01'",
                 ["target_file_bytes"] = 65536L,
+                ["compact_every"] = 50L,
+                ["checkpoint_every"] = 10L,
             })
         { Keys = ["id"] });
 
         Assert.Equal("merge", opts.Mode);
+        Assert.Equal(50L, opts.CompactEvery);
+        Assert.Equal(10L, opts.CheckpointEvery);
         Assert.Equal(["id"], opts.Keys);
         Assert.Equal(["dt"], opts.PartitionBy);
         Assert.Equal("dt >= '2026-01-01'", opts.MergePredicate);
@@ -279,11 +283,11 @@ public class WriteSessionTests
         // A tripwire on the list's CONTENTS, not on whether each name is acted on — 'path' is not read
         // by From at all; the sink reads it when it resolves where the table lives. Adding a name here
         // without a test that watches it DO something is how an option becomes validated-and-ignored,
-        // the failure this whole surface exists to prevent. All four are watched: partition_by,
+        // the failure this whole surface exists to prevent. All are watched: partition_by,
         // merge_predicate and target_file_bytes by the assertions above, path by
-        // A_path_option_decides_where_the_table_is_written.
+        // A_path_option_decides_where_the_table_is_written, the two upkeep options by UpkeepTests.
         Assert.Equal(
-            ["merge_predicate", "partition_by", "path", "target_file_bytes"],
+            ["checkpoint_every", "compact_every", "merge_predicate", "partition_by", "path", "target_file_bytes"],
             DeltaLakeSchemas.WriteOptions.Order(StringComparer.Ordinal));
     }
 

@@ -18,7 +18,7 @@ this connector's stack writes was measured off the transaction logs it produces:
 | `txn` (application transaction id) | **never written** — it is what an effectively-once append would need. pz 0.3.0's `OutputSpec.Attempt` supplies the identity to put in it, within one run; this connector has not adopted it, so `append` stays at-least-once |
 | partition columns | written, as `partitionColumns` + per-file `partitionValues`; the column is absent from the Parquet file, as the protocol requires |
 | per-file statistics | written: `numRecords`, `minValues`, `maxValues`, `nullCount` |
-| checkpoints | **never written.** Measured: 13 commits, 13 JSON files, no `.checkpoint.parquet`, no `_last_checkpoint` |
+| checkpoints | only with `checkpoint_every`. Without it, measured: 13 commits, 13 JSON files, no `.checkpoint.parquet`, no `_last_checkpoint` |
 | deletion vectors | **not written**, and no option turns them on |
 | column mapping | **not written**, and no option turns it on |
 | change data feed | **not written**, and no option turns it on |

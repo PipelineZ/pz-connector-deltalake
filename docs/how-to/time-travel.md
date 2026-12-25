@@ -41,10 +41,11 @@ references and older than a retention window. A version whose files have been va
 replayed any more. This connector exposes no vacuum, so it will never do this to you — but anything
 else writing that table might.
 
-**Log truncation.** The commit files themselves can be cleaned up once checkpoints exist beyond them.
-Note that this writer does not appear to make checkpoints on its own: measured, a table taken to 13
-commits with `DeltaLake.Net` 0.33.0 has 13 JSON commit files, no `.checkpoint.parquet`, and no
-`_last_checkpoint`.
+**Log truncation.** Once a checkpoint exists, the commit files before it may go. Measured with
+`DeltaLake.Net` 0.33.4: the next commit after a checkpoint deletes every earlier entry older than the
+table's log retention (`delta.logRetentionDuration`, 30 days unless set), and those versions can no longer
+be read. This connector writes a checkpoint only with `checkpoint_every`, so a table written without it
+keeps its whole log.
 
 ## Uses that are worth it
 

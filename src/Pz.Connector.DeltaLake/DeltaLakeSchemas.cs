@@ -32,7 +32,7 @@ internal static class DeltaLakeSchemas
     /// to prevent; leaving it out makes it an honest "unknown write option" error instead. It should
     /// return the moment it demonstrably shapes a row group.</summary>
     public static readonly IReadOnlyList<string> WriteOptions =
-        ["path", "partition_by", "merge_predicate", "target_file_bytes"];
+        ["path", "partition_by", "merge_predicate", "target_file_bytes", "compact_every", "checkpoint_every"];
 
     /// <summary>A calendar token as pz's path templating spells it: a brace-delimited run of date
     /// format characters. Delta partitions declaratively by column value, so a templated read path has

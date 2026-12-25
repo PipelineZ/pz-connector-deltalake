@@ -409,8 +409,8 @@ Measured on linux-x64 with a cold cache:
 | the `linux-x64` Rust pair alone | 138 MB |
 
 On top of that, a Delta table only grows: a `remove` action does not delete a file, so every merge and
-every `replace` leaves its predecessor on disk. This connector surfaces no vacuum and no compaction,
-because pz has no verb that maps to table maintenance — see [limitations.md](limitations.md).
+every `replace` leaves its predecessor on disk. This connector never removes them;
+run `VACUUM` from another engine — see [limitations.md](limitations.md).
 
 ### The platform is not supported
 

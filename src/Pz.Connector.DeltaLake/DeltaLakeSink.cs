@@ -4,6 +4,8 @@ using Apache.Arrow.Types;
 using DeltaLake.Errors;
 using DeltaLake.Interfaces;
 using DeltaLake.Table;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Pz.Connectors.Abstractions;
 
 namespace Pz.Connector.DeltaLake;
@@ -16,7 +18,9 @@ internal sealed record DeltaWriteOptions(
     IReadOnlyList<string> Keys,
     IReadOnlyList<string> PartitionBy,
     string? MergePredicate,
-    long TargetFileBytes)
+    long TargetFileBytes,
+    long? CompactEvery = null,
+    long? CheckpointEvery = null)
 {
     /// <summary>128 MiB: large enough that an ordinary append lands one file per generation, small
     /// enough that a large append does not hold the whole write in memory.</summary>
@@ -45,6 +49,8 @@ internal sealed record DeltaWriteOptions(
 
         var mergePredicate = Text(spec, "merge_predicate", problems);
         var targetFileBytes = PositiveInt64(spec, "target_file_bytes", problems);
+        var compactEvery = PositiveInt64(spec, "compact_every", problems);
+        var checkpointEvery = PositiveInt64(spec, "checkpoint_every", problems);
 
         if (spec.Mode == "merge" && spec.Keys.Count == 0)
         {
@@ -59,7 +65,8 @@ internal sealed record DeltaWriteOptions(
         }
 
         return new DeltaWriteOptions(
-            spec.Mode, spec.Keys, partitionBy, mergePredicate, targetFileBytes ?? DefaultTargetFileBytes);
+            spec.Mode, spec.Keys, partitionBy, mergePredicate, targetFileBytes ?? DefaultTargetFileBytes,
+            compactEvery, checkpointEvery);
     }
 
     /// <summary>Refuses a strategy this sink does not implement, here rather than at commit.
@@ -230,6 +237,7 @@ internal sealed class DeltaLakeSink : ISink
     private const string EvolvingSchemaPolicy = "evolve";
 
     private readonly ConnectorConfig config;
+    private readonly ILogger logger;
 
     // Lazy<Task<T>> rather than Lazy<T>: constructing the engine is itself a delta-rs call and so must
     // run on DeltaBigStack's oversized stack, but Lazy<T>'s factory has to be synchronous. Wrapping the
@@ -237,8 +245,8 @@ internal sealed class DeltaLakeSink : ISink
     // concurrent first access. Same shape DeltaLakeSource uses.
     private readonly Lazy<Task<IEngine>> engine;
 
-    public DeltaLakeSink(ConnectorConfig config)
-        : this(config, () => new DeltaEngine(EngineOptions.Default))
+    public DeltaLakeSink(ConnectorConfig config, ILogger? logger = null)
+        : this(config, () => new DeltaEngine(EngineOptions.Default), logger)
     {
     }
 
@@ -252,8 +260,9 @@ internal sealed class DeltaLakeSink : ISink
     /// The sink takes OWNERSHIP of whatever the factory returns: it is constructed once, on the
     /// big-stack thread, and disposed by <see cref="DisposeAsync"/>. A caller must not dispose it
     /// itself, nor hand the same instance to two sinks.</summary>
-    internal DeltaLakeSink(ConnectorConfig config, Func<IEngine> engineFactory)
+    internal DeltaLakeSink(ConnectorConfig config, Func<IEngine> engineFactory, ILogger? logger = null)
     {
+        this.logger = logger ?? NullLogger.Instance;
         this.config = config;
         this.engine = new Lazy<Task<IEngine>>(
             () => DeltaBigStack.RunAsync(() => Task.FromResult(engineFactory())));
@@ -333,7 +342,8 @@ internal sealed class DeltaLakeSink : ISink
             // which columns become directory names. Reconcile above has already refused a declared value
             // that disagrees with this one.
             return new DeltaWriteSession(
-                table, schema, targetColumns, existing.Item2 ?? [], options, spec.Output);
+                table, schema, targetColumns, existing.Item2 ?? [], options, spec.Output,
+                await DeltaUpkeep.StartAsync(table, options, spec.Output, this.logger).ConfigureAwait(false));
         }
         catch (Exception ex)
         {

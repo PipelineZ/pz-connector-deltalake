@@ -96,6 +96,6 @@ Every offending column is named in one message. The messages name columns and ne
 ## Small files
 
 Partitioning multiplies files: every write touching *n* partitions produces at least *n* files, and
-merges add more. Delta's answer is compaction (`OPTIMIZE`), and **this connector surfaces none** — pz
-has no verb that maps to table maintenance. A table written only through this connector accumulates
-files, and nothing here will compact them. See [../limitations.md](../limitations.md).
+merges add more. Delta's answer is compaction (`OPTIMIZE`): set
+[`compact_every`](../reference/write.md#keeping-the-table-fast) on the write, or run it from another
+engine.
