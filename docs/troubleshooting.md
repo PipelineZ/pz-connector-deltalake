@@ -378,18 +378,8 @@ carrying `BlobEndpoint=http://...` rather than an `AZURE_*` environment variable
 
 ### `az://`: `Invalid table version: N` on the second write to one table
 
-The first write to a table succeeds; every later one fails with this. Seen against **Azurite** and not
-against Azure.
-
-It is an addressing artifact, not a property of the Azure write path. Azurite's `BlobEndpoint` carries
-the storage account as a URL **path** segment (`http://host:port/devstoreaccount1`); a real Azure
-account carries it in the **host** and has no path, which is the shape the object-store client is
-written for. The proof is that the same sequence of commits all succeed against the same Azurite the
-moment the client is put into its own emulator mode.
-
-The connector does not switch to emulator mode, deliberately: that mode ignores the configured
-endpoint and resolves `127.0.0.1:10000`, which would break every user running Azurite anywhere else.
-To develop locally against Delta on Azure, use a real storage account, or accept one commit per table.
+The first write to a table succeeds; every later one fails with this. Seen against **Azurite 3.35.0**
+and not against Azure. Upgrade the emulator: 3.38.0 takes every commit.
 
 ### `az://` reads through DuckDB fail against an emulator on a mapped port
 

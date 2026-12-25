@@ -42,23 +42,18 @@ gap, stated, not a claim in either direction.
 
 ## Backends
 
-| | local filesystem | S3 (MinIO `RELEASE.2025-09-07T16-13-09Z`) | Azure Blob (Azurite `3.35.0`) |
+| | local filesystem | S3 (MinIO `RELEASE.2026-08-04T00-00-00Z`) | Azure Blob (Azurite `3.38.0`) |
 |---|---|---|---|
-| write: `append` | yes | yes | yes, one commit per table |
-| write: `replace` | yes | yes | **not proven** |
-| write: `merge` | yes | yes | **not proven** |
+| write: `append` | yes | yes | yes |
+| write: `replace` | yes | yes | yes |
+| write: `merge` | yes | yes | yes |
 | read back through delta-rs | yes | yes | yes |
 | read back through DuckDB `delta_scan` | yes | yes | yes, only on port 10000 |
 | concurrent commits keep every commit | yes | yes | **not proven** |
 | credential translation (delta-rs storage options ↔ DuckDB secret) agree | n/a | yes | yes, only on port 10000 |
 
-**`replace` and `merge` on Azure are not proven, and are not claimed.** Azurite accepts one commit per
-table when it is driven through a generic endpoint, and both strategies need a seeded target — so
-there is no way to exercise them here. Neither is backend-specific: a merge is one MERGE statement
-handed to delta-rs, proven on local disk and again on S3. That is a reason to expect them to work, not
-evidence that they do.
-
-**Concurrent commits on Azure are not proven** for the same reason.
+**Concurrent commits on Azure are not proven.** The suite runs append, merge and replace in turn against
+one table, never two writers at once.
 
 **ADLS Gen2 (`abfss://`, `abfs://`, `adl://`) is covered by nothing.** Azurite emulates the Blob
 endpoint only. Those schemes are accepted by the connector's root classification and unit-tested there
@@ -110,9 +105,9 @@ does not mean every guard on the path ran.
 
 | | version |
 |---|---|
-| `DeltaLake.Net` | 0.33.0 |
+| `DeltaLake.Net` | 0.33.0; the connector now ships 0.33.4, against which the whole test suite passes |
 | delta-rs, as its own commits report it | `delta-rs:0.32.1` — the `engineInfo` field every commit this connector writes carries. The .NET package's version and the Rust crate's are NOT the same number; where a statement anywhere in these pages is about the WRITER, this is the version it was measured against. |
 | DuckDB | 1.5.5 (`DuckDB.NET.Data.Full`) |
-| connector ABI | `Pz.Connectors.Abstractions` 0.19.0, served by `Pz.Connectors.Sdk` 0.19.0 |
-| pz (the host, end-to-end run) | 0.14.0, the version `verify-external-connector` pins |
+| connector ABI | `Pz.Connectors.Abstractions` 0.31.1, served by `Pz.Connectors.Sdk` 0.31.1 |
+| pz (the host, end-to-end run) | 0.31.1, the version `verify-external-connector` pins |
 | measured on | 2026-08-22, except where a row says otherwise |

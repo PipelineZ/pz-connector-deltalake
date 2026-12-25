@@ -4,7 +4,8 @@ using Azure.Storage.Blobs;
 using DuckDB.NET.Data;
 using Pz.Connectors.Abstractions;
 using Testcontainers.Azurite;
-using Testcontainers.Minio;
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
 using Xunit;
 
 namespace Pz.Connector.DeltaLake.Tests;
@@ -94,20 +95,24 @@ internal static class ObjectStoreLake
 /// this connector is measured against the same server build the rest of the ecosystem is — and the
 /// version matters here more than usual: whether concurrent Delta commits to S3 are safe depends on
 /// the STORE honouring the conditional PUT delta-rs issues, and MinIO has not always done so
-/// (ConcurrencyTests documents what was measured on which build).</summary>
+/// (ConcurrencyTests documents what was measured on which build). It is the community
+/// <c>pgsty/minio</c> build: MinIO no longer publishes images, and the tag this suite used to pin is gone
+/// from Docker Hub.</summary>
 public sealed class MinioLake : IAsyncLifetime
 {
-    private const string Image = "minio/minio:RELEASE.2025-09-07T16-13-09Z";
+    private const string Image = "pgsty/minio:RELEASE.2026-08-04T00-00-00Z";
 
     /// <summary>Created up front through the AWS S3 SDK: neither delta-rs nor DuckDB can create a
     /// bucket, and every root below lives inside this one.</summary>
     public const string Bucket = "pzdl-e2e";
 
-    private MinioContainer? container;
+    private const int ApiPort = 9000;
 
-    public string AccessKey { get; private set; } = string.Empty;
+    private IContainer? container;
 
-    public string SecretKey { get; private set; } = string.Empty;
+    public string AccessKey => "pzdl-access";
+
+    public string SecretKey => "pzdl-secret-key";
 
     /// <summary>"host:port" — the bare shape a DuckDB s3 secret's <c>endpoint</c> takes. The delta-rs
     /// side needs a full URL and adds the scheme itself from <c>use_ssl</c>; one value has to serve
@@ -133,24 +138,28 @@ public sealed class MinioLake : IAsyncLifetime
 
         try
         {
-            this.container = new MinioBuilder(Image).Build();
+            this.container = new ContainerBuilder(Image)
+                .WithPortBinding(ApiPort, assignRandomHostPort: true)
+                .WithEnvironment("MINIO_ROOT_USER", this.AccessKey)
+                .WithEnvironment("MINIO_ROOT_PASSWORD", this.SecretKey)
+                .WithCommand("server", "/data")
+                .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(
+                    request => request.ForPort(ApiPort).ForPath("/minio/health/ready")))
+                .Build();
             await this.container.StartAsync();
         }
         catch (Exception ex)
         {
+            DockerFacts.ThrowIfRequired(ex);
             this.Unavailable = $"minio could not be started: {ObjectStoreLake.FirstLine(ex)}";
             return;
         }
 
-        var connectionString = this.container.GetConnectionString();
-        var uri = new Uri(connectionString);
-        this.Endpoint = $"{uri.Host}:{uri.Port}";
-        this.AccessKey = this.container.GetAccessKey();
-        this.SecretKey = this.container.GetSecretKey();
+        this.Endpoint = $"{this.container.Hostname}:{this.container.GetMappedPublicPort(ApiPort)}";
 
         using var s3 = new AmazonS3Client(this.AccessKey, this.SecretKey, new AmazonS3Config
         {
-            ServiceURL = connectionString,
+            ServiceURL = $"http://{this.Endpoint}",
             ForcePathStyle = true,
             AuthenticationRegion = "us-east-1",
         });
@@ -188,7 +197,7 @@ public sealed class MinioCollection : ICollectionFixture<MinioLake>;
 /// proven whole.</summary>
 public sealed class AzuriteLake : IAsyncLifetime
 {
-    private const string Image = "mcr.microsoft.com/azure-storage/azurite:3.35.0";
+    private const string Image = "mcr.microsoft.com/azure-storage/azurite:3.38.0";
 
     public const string BlobContainer = "pzdl-e2e";
 
@@ -235,6 +244,7 @@ public sealed class AzuriteLake : IAsyncLifetime
             {
                 // The port was not the problem: an unreachable registry, most likely. See MinioLake's
                 // Unavailable for why that has to skip rather than error the collection.
+                DockerFacts.ThrowIfRequired(ex);
                 this.Unavailable = $"azurite could not be started: {ObjectStoreLake.FirstLine(ex)}";
                 return;
             }

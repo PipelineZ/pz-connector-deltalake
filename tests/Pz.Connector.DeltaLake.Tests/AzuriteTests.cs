@@ -8,24 +8,10 @@ namespace Pz.Connector.DeltaLake.Tests;
 /// delta-rs has no connection-string key at all and gets the string decomposed into the account, key
 /// and endpoint options it does recognize.
 ///
-/// Coverage here is narrower than the S3 suite's, for a measured reason rather than an editorial one,
-/// and docs/compatibility.md states the gaps rather than implying they are covered:
+/// Coverage here is narrower than the S3 suite's, and docs/compatibility.md states the gaps rather than
+/// implying they are covered:
 /// <list type="bullet">
-/// <item><description>ONE commit per table. A second commit to the same Azurite table fails with
-/// "Invalid table version: N" — from raw delta-rs, with none of this connector's code in the path.
-/// That is an emulator ADDRESSING artifact, not a property of the Azure write path, and the proof is
-/// that the same three commits all succeed the moment object_store is put into its emulator mode
-/// (<c>AZURE_STORAGE_USE_EMULATOR=true</c>) instead of being pointed at the same server through a
-/// generic endpoint. Azurite's BlobEndpoint carries the account as a PATH segment
-/// (<c>http://host:port/devstoreaccount1</c>); a real Azure account's carries it in the HOST and has
-/// no path at all, which is the shape object_store's non-emulator client is written for. The
-/// connector does not set emulator mode, and should not: it makes object_store ignore the configured
-/// endpoint entirely and resolve 127.0.0.1:10000, which would break any user running Azurite
-/// anywhere else. <see cref="A_second_commit_to_one_azure_table_is_refused_by_this_emulator"/> pins
-/// the limit so a delta-rs or Azurite bump that lifts it is noticed.</description></item>
-/// <item><description>Merge is not re-proven here. It is one MERGE statement handed to delta-rs,
-/// proven on local disk and again on S3, and nothing in it is backend-specific — and with one commit
-/// per table available there is no way to seed a target to merge into.</description></item>
+/// <item><description>Concurrent commits are not exercised.</description></item>
 /// <item><description>ADLS Gen2 (<c>abfss://</c>) is covered by nothing at all. Azurite emulates the
 /// Blob endpoint only.</description></item>
 /// </list></summary>
@@ -33,8 +19,8 @@ namespace Pz.Connector.DeltaLake.Tests;
 public class AzuriteTests(AzuriteLake lake)
 {
     /// <summary>Write through delta-rs, read back through DuckDB's <c>delta_scan</c> — the two
-    /// credential translations proven to describe the same account, container and endpoint. One
-    /// commit, which is all this emulator takes.</summary>
+    /// credential translations proven to describe the same account, container and
+    /// endpoint.</summary>
     [SkippableFact]
     public async Task A_table_written_to_azure_is_readable_by_duckdb_delta_scan()
     {
@@ -75,29 +61,34 @@ public class AzuriteTests(AzuriteLake lake)
         Assert.Equal(Enumerable.Range(0, 40).Select(i => (long)i), rows.Select(r => r.Id));
     }
 
-    /// <summary>The emulator limit, pinned. This is an OBSERVED fact about Azurite 3.35.0 driven
-    /// through a generic endpoint, not a claim about Azure — see the type doc for what was measured and
-    /// why the connector does not work around it. When this fact starts failing, the limit has been
-    /// lifted and docs/compatibility.md is what needs updating.</summary>
+    /// <summary>Every strategy against one table that already has commits: each write has to read the
+    /// log the previous one left and commit the next version. Azurite up to 3.35.0 refused the second
+    /// commit through a generic endpoint; 3.38.0 takes it.</summary>
     [SkippableFact]
-    public async Task A_second_commit_to_one_azure_table_is_refused_by_this_emulator()
+    public async Task Append_merge_and_replace_commit_in_turn_to_one_azure_table()
     {
         DockerFacts.SkipUnlessDocker();
         DockerFacts.SkipIfOffline();
         lake.SkipIfUnavailable();
 
-        const string Entity = "az_second";
+        const string Entity = "az_strategies";
         var config = lake.Config();
         await ObjectStoreLake.WriteAsync(config, Spec(Entity, "append"), DeltaTestTable.Rows(0, 5));
+        await ObjectStoreLake.WriteAsync(config, Spec(Entity, "append"), DeltaTestTable.Rows(5, 5));
+        Assert.Equal(Ids(0, 10), await IdsAsync(config, Entity));
 
-        var ex = await Assert.ThrowsAsync<PzConnectorException>(() =>
-            ObjectStoreLake.WriteAsync(config, Spec(Entity, "append"), DeltaTestTable.Rows(5, 5)));
+        // Ids 8 and 9 match, 10 to 12 are new.
+        await ObjectStoreLake.WriteAsync(config, Spec(Entity, "merge") with { Keys = ["id"] }, DeltaTestTable.Rows(8, 5));
+        Assert.Equal(Ids(0, 13), await IdsAsync(config, Entity));
 
-        // Loud and coded, whatever else it is. The failure mode that would matter is a second commit
-        // that reported success and wrote nothing.
-        Assert.StartsWith("PZDL", ex.Message, StringComparison.Ordinal);
-        Assert.Equal(5, (await ObjectStoreLake.RowsAsync(AzuriteLake.Location(Entity), config)).Count);
+        await ObjectStoreLake.WriteAsync(config, Spec(Entity, "replace"), DeltaTestTable.Rows(100, 3));
+        Assert.Equal(Ids(100, 3), await IdsAsync(config, Entity));
     }
+
+    private static IEnumerable<long> Ids(int start, int count) => Enumerable.Range(start, count).Select(i => (long)i);
+
+    private static async Task<IEnumerable<long>> IdsAsync(ConnectorConfig config, string entity) =>
+        (await ObjectStoreLake.RowsAsync(AzuriteLake.Location(entity), config)).Select(r => r.Id).Order();
 
     /// <summary>An http BlobEndpoint is what an emulator and an on-prem gateway both look like, and
     /// object_store's Azure client refuses one unless allow_http is set — with a message

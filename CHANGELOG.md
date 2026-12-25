@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Azure reads that sign in with an identity (a client id, or an account name alone) work on hosts such as
+  Azure Container Apps: DuckDB gets a storage token the connector fetches (#15).
+
+### Changed
+
+- pz packages 0.31.1, DeltaLake.Net 0.33.4.
+- Credentials in the connection schema are marked `writeOnly`.
+- `merge` and `replace` on Azure Blob are proven against the Azurite emulator (3.38.0).
+
 ## [0.6.0] - 2026-11-24
 
 ### Added

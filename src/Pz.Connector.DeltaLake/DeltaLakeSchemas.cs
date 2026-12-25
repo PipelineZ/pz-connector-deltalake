@@ -44,18 +44,18 @@ internal static class DeltaLakeSchemas
         { "type": "object", "required": ["root"], "properties": {
             "root": { "type": "string" },
             "region": { "type": "string" },
-            "access_key_id": { "type": "string" },
-            "secret_access_key": { "type": "string" },
-            "session_token": { "type": "string" },
+            "access_key_id": { "type": "string", "writeOnly": true },
+            "secret_access_key": { "type": "string", "writeOnly": true },
+            "session_token": { "type": "string", "writeOnly": true },
             "endpoint": { "type": "string" },
             "url_style": { "enum": ["vhost", "path"] },
             "use_ssl": { "type": "boolean" },
             "account_name": { "type": "string" },
-            "account_key": { "type": "string" },
-            "connection_string": { "type": "string" },
+            "account_key": { "type": "string", "writeOnly": true },
+            "connection_string": { "type": "string", "writeOnly": true },
             "tenant_id": { "type": "string" },
             "client_id": { "type": "string" },
-            "client_secret": { "type": "string" }
+            "client_secret": { "type": "string", "writeOnly": true }
           }, "additionalProperties": false }
         """;
 

@@ -2,8 +2,8 @@
 
 An `az://`, `abfs://`, `abfss://` or `adl://` root turns on the Azure half of the connection block.
 
-**Coverage first, because it is uneven.** Azure `append` and reads are proven against the Azurite
-emulator. **`replace`, `merge` and concurrent commits on Azure are not proven and are not claimed**,
+**Coverage first, because it is uneven.** Azure `append`, `merge`, `replace` and reads are proven
+against the Azurite emulator. **Concurrent commits on Azure are not proven and are not claimed**,
 and no test in this repository has ever talked to real Azure Storage. `abfss://`-family roots are
 accepted by the connector's root classification and unit-tested there — nothing has ever written a
 table through one. [../compatibility.md](../compatibility.md) is the full matrix; read it before
@@ -123,20 +123,9 @@ decides. `https` endpoints — which is every real Azure account — need nothin
 
 ## Developing against Azurite
 
-Two limits, both measured, both **artifacts of the emulator's addressing rather than properties of
-the Azure write path**:
+Use Azurite 3.38.0 or newer: 3.35.0 refused every commit after a table's first with
+`Invalid table version: N`.
 
-- **One commit per table.** The first write succeeds; every later one fails with
-  `Invalid table version: N`. Azurite puts the storage account in the URL **path**
-  (`http://host:port/devstoreaccount1`); a real account carries it in the **host** and has no path,
-  which is the shape the object-store client is written for. The proof that it is addressing and not
-  the write path: the same sequence of commits all succeed the moment the client is put into its own
-  emulator mode.
-- **DuckDB reads only on port 10000.** `delta_scan` reports a GET against `127.0.0.1:10000` whatever
-  port the emulator is on — DuckDB's delta extension reads through delta-kernel-rs, whose object store
-  recognizes an emulator connection string and resolves the well-known emulator port for it.
-
-The connector does **not** switch to emulator mode, deliberately: that mode ignores the configured
-endpoint and resolves `127.0.0.1:10000`, which would break every user running Azurite anywhere else.
-To develop locally against Delta on Azure, use a real storage account, run Azurite on port 10000, or
-accept one commit per table.
+DuckDB reads work only on port 10000. `delta_scan` reports a GET against `127.0.0.1:10000` whatever
+port the emulator is on — DuckDB's delta extension reads through delta-kernel-rs, whose object store
+recognizes an emulator connection string and resolves the well-known emulator port for it.
