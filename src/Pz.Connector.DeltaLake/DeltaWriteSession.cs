@@ -15,7 +15,8 @@ namespace Pz.Connector.DeltaLake;
 /// buffer IS the write.</summary>
 internal sealed class DeltaWriteSession(
     ITable table, Schema schema, IReadOnlyList<string> targetColumns,
-    IReadOnlyList<string> tablePartitions, DeltaWriteOptions options, string output) : ISinkWriteSession
+    IReadOnlyList<string> tablePartitions, DeltaWriteOptions options, string output,
+    DeltaUpkeep? upkeep = null) : ISinkWriteSession
 {
     private readonly List<RecordBatch> buffered = [];
     private long bufferedBytes;
@@ -80,6 +81,12 @@ internal sealed class DeltaWriteSession(
         finally
         {
             this.Clear();
+        }
+
+        // Past this line the write has succeeded, whatever happens to the upkeep.
+        if (upkeep is not null)
+        {
+            await upkeep.RunAsync(table, ct).ConfigureAwait(false);
         }
 
         return new WriteResult(this.rows, this.batches);

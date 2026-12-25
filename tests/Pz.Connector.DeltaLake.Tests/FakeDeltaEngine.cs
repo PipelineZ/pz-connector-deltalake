@@ -55,7 +55,13 @@ internal sealed class FakeDeltaTable : ITable
 
     public string Location() => throw NotConfigured();
 
-    public ulong? Version() => throw NotConfigured();
+    public Func<ulong?> OnVersion { get; set; } = () => throw NotConfigured();
+
+    public Func<CancellationToken, Task> OnOptimizeAsync { get; set; } = _ => throw NotConfigured();
+
+    public Func<CancellationToken, Task> OnCheckpointAsync { get; set; } = _ => throw NotConfigured();
+
+    public ulong? Version() => this.OnVersion();
 
     public Schema Schema() => this.OnSchema();
 
@@ -114,11 +120,11 @@ internal sealed class FakeDeltaTable : ITable
     public Task AddConstraintsAsync(IReadOnlyDictionary<string, string> nameToExpression, CancellationToken ct) =>
         throw NotConfigured();
 
-    public Task CheckpointAsync(CancellationToken ct) => throw NotConfigured();
+    public Task CheckpointAsync(CancellationToken ct) => this.OnCheckpointAsync(ct);
 
     public Task CheckpointAsync(CheckpointOptions options, CancellationToken ct) => throw NotConfigured();
 
-    public Task OptimizeAsync(OptimizeOptions options, CancellationToken ct) => throw NotConfigured();
+    public Task OptimizeAsync(OptimizeOptions options, CancellationToken ct) => this.OnOptimizeAsync(ct);
 
     public Task VacuumAsync(VacuumOptions options, CancellationToken ct) => throw NotConfigured();
 

@@ -8,22 +8,16 @@ reproduced by a test in this repository.
 
 ## What this connector does not do
 
-### Table maintenance: no vacuum, no compaction, no checkpoint
+### Table maintenance: no vacuum, and nothing unless you ask
 
-`VacuumAsync`, `OptimizeAsync` and `CheckpointAsync` exist on the underlying table type and **none of
-them is surfaced**. pz has no verb that maps to table maintenance, so this is deliberate rather than
-overlooked — but it is a running cost you inherit:
+By default a write does no maintenance, and a table written through this connector accumulates small files
+and log entries: a table taken to 13 commits has 13 JSON files in `_delta_log/` and no checkpoint, and
+every reader replays all of them. `compact_every` and `checkpoint_every`
+([reference/write.md](reference/write.md#keeping-the-table-fast)) have the writes do that work.
 
-- A `remove` action does not delete a file, so every merge and every `replace` leaves its predecessor
-  on disk. Nothing here will ever clean that up.
-- Merging repeatedly grows the file count, and partitioning multiplies it. Nothing here will compact.
-- **No checkpoint is written.** Measured: a table taken to 13 commits with `DeltaLake.Net` 0.33.0 has
-  13 JSON commit files in `_delta_log/`, no `.checkpoint.parquet`, and no `_last_checkpoint`. A
-  long-lived table written only through this connector accumulates commit files indefinitely, and
-  every reader replays all of them.
-
-A table written through this connector must be maintained by whatever else you run against it, or not
-at all.
+**There is no vacuum.** A `remove` action does not delete a file, so every merge, `replace` and compaction
+leaves its predecessors on disk. Nothing here ever cleans that up; run `VACUUM` from another engine when
+the space matters.
 
 ### No change data feed, and no deletes
 

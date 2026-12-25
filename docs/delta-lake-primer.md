@@ -195,11 +195,9 @@ log**, and it can only be read while the files those versions named **still exis
 Replaying thousands of JSON commits is slow, so the protocol allows a **checkpoint**: a Parquet
 summary of the state at some version, letting a reader start there instead of at commit 0.
 
-**This writer does not appear to make one on its own.** Measured: a table taken to 13 commits with
-`DeltaLake.Net` 0.33.0 has 13 JSON commit files in `_delta_log/`, no `.checkpoint.parquet`, and no
-`_last_checkpoint`. The underlying library exposes a checkpoint call; this connector does not surface
-it, because pz has no verb that maps to table maintenance. A long-lived table written only through
-this connector therefore accumulates commit files indefinitely.
+**This writer makes one only when you ask**, with `checkpoint_every`
+([reference/write.md](reference/write.md#keeping-the-table-fast)). Without it, measured: a table taken to
+13 commits has 13 JSON commit files in `_delta_log/`, no `.checkpoint.parquet`, and no `_last_checkpoint`.
 
 ## 4. `remove` does not delete anything
 
@@ -220,8 +218,7 @@ than a retention window. The retention window is the whole subtlety:
 - Vacuum aggressively and **in-flight readers break** — a reader that resolved a snapshot minutes ago
   is still reading files by name, and deleting them out from under it is a read failure.
 
-**This connector exposes no vacuum.** pz has no maintenance verb to hang it on, so it is deliberately
-not surfaced; a table this connector writes must be vacuumed by whatever else you use against it, or
+**This connector exposes no vacuum**, deliberately: a table this connector writes must be vacuumed by whatever else you use against it, or
 not at all. That is a real operating cost and it is listed in
 [limitations.md](limitations.md).
 

@@ -131,7 +131,7 @@ derivation. Both exist because the straightforward version of them silently dupl
   delta-rs's on the write side. This connector has never parsed a commit file.
 - **No retry loop.** Connectors never retry internally. A lost commit race is reported as transient
   (PZDL0401) and pz's own retry policy decides.
-- **No compaction, vacuum, or checkpoint verb.** pz has no command that maps to table maintenance, so
-  these are deliberately not surfaced. See [../limitations.md](../limitations.md).
+- **No vacuum.** It ends time travel for every reader of the table, so it is deliberately not surfaced.
+  Compaction and checkpoints are write options, off by default. See [../limitations.md](../limitations.md).
 - **No change data feed and no `on_delete`.** The `ApplyDeletes` capability is deliberately not
   declared, so `on_delete: delete|soft` fails with PZ0339 rather than half-working.
