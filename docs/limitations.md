@@ -77,12 +77,12 @@ merge key. Otherwise a row's partition value could change while its key did not,
 would hide that row's current partition from the target scan, and the merge would insert a second
 copy. The connector says why it skipped the derivation rather than staying silent.
 
-### Azure `replace`, `merge` and concurrent commits are not proven
+### Concurrent commits on Azure are not proven
 
-Not a claim that they fail — a statement that nothing here has run them. The emulator accepts one
-commit per table through a generic endpoint, so there is no way to exercise a strategy that needs a
-seeded target. `abfss://`-family roots are accepted and unit-tested at the classification level;
-nothing has ever written a table through one. [compatibility.md](compatibility.md) is the matrix.
+Not a claim that they fail — a statement that nothing here has run them. Append, merge and replace are
+proven one after another against the Azurite emulator. `abfss://`-family roots are accepted and
+unit-tested at the classification level; nothing has ever written a table through one.
+[compatibility.md](compatibility.md) is the matrix.
 
 ## Measured behaviours to plan around
 

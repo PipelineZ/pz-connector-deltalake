@@ -39,6 +39,8 @@ jobs:
       - run: >
           dotnet test Pz.Connector.DeltaLake.slnx -c Release --no-build
           --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type mini
+        env:
+          PZ_TESTS_REQUIRE_DOCKER: 1
 
   # The other half of the proof: that a stranger can declare this connector by package id, run
   # `pz restore`, and have pz spawn it. It is a separate job because it is a separate risk -- the
@@ -55,8 +57,8 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '11.0.x'
-      # Pinned to the pz that forwards declared ambient identity (0.14.0), which also carries the
-      # remote-stats contract the write-stats check needs.
+      # Pinned, so a pz release cannot break this job on its own. It needs 0.14.0 or newer, the first
+      # pz that forwards declared ambient identity.
       - run: scripts/verify-external-connector.sh
         env:
-          PZ_TOOL_VERSION: 0.14.0
+          PZ_TOOL_VERSION: 0.31.1

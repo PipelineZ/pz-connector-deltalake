@@ -33,6 +33,16 @@ internal static class DockerFacts
 
     public static void SkipIfOffline() => Skip.If(Offline, "PZ_TESTS_OFFLINE=1");
 
+    /// <summary>CI sets PZ_TESTS_REQUIRE_DOCKER: there, a container that does not start is a failure. A
+    /// skip hid it once already, when the pinned MinIO image disappeared and every S3 fact went quiet.</summary>
+    public static void ThrowIfRequired(Exception ex)
+    {
+        if (Environment.GetEnvironmentVariable("PZ_TESTS_REQUIRE_DOCKER") == "1")
+        {
+            throw new InvalidOperationException($"a test container could not be started: {ex.Message}", ex);
+        }
+    }
+
     private static bool Probe()
     {
         try
