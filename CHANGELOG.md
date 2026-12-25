@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-25
+
 ### Fixed
 
 - Azure reads that sign in with an identity (a client id, or an account name alone) work on hosts such as
